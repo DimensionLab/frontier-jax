@@ -1,0 +1,21 @@
+schema = 1
+id = "frontier-jax"
+kind = "framework"
+category = "physics-ml"
+name = "JAX physics-AI frameworks"
+version = "0.1.0"
+licence = "Apache-2.0"
+data_model_version = "1.1"
+description = "PINNs (jinns), neural operators (PDEquinox, Exponax), differentiable CFD (XLB, Exponax) and differentiable structures (JaxSSO, tatva) on one JAX runtime."
+
+[api]
+sdk = ">=1.1,<2"
+frameworks = ">=1,<2"
+
+[frameworks]
+jinns = "frontier_jax.jinns"
+exponax = "frontier_jax.exponax"
+pdequinox = "frontier_jax.pdequinox"
+xlb = "frontier_jax.xlb"
+jaxsso = "frontier_jax.jaxsso"
+tatva = "frontier_jax.tatva"

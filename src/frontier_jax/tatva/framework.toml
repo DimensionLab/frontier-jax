@@ -1,0 +1,211 @@
+schema = 1
+id = "tatva"
+name = "tatva"
+version = "0.12.1"
+licence = "LGPL-3.0-or-later"
+homepage = "https://github.com/smec-ethz/tatva"
+summary = "Differentiable finite elements from energy functionals: residuals and tangents by automatic differentiation, assembled sparse or applied matrix-free"
+citation = "Pundir, Lorez and Kammer, A versatile FEM framework with native GPU scalability via globally-applied AD, Comput. Methods Appl. Mech. Engrg. 460, 119118 (2026)"
+
+[runtime]
+kind = "jax"
+adapter = "frontier_jax.tatva.adapter:TatvaAdapter"
+isolation = "inline"
+
+[capabilities]
+stages = ["prepare", "train", "resume", "evaluate", "infer", "export", "visualise"]
+devices = ["cpu", "cuda"]
+distribution = ["single"]
+export = ["stablehlo"]
+fields = ["mesh", "grid"]
+precision = ["float64"]
+
+[unsupported]
+"precision:float32" = "The static examples iterate to residuals of 1e-8 and below, which single precision does not reach; tatva's own examples all run in float64"
+"export:onnx" = "The ONNX exporter here is single precision only and these solvers compute in float64; export StableHLO, which keeps float64"
+"distribution:devices" = "The examples assemble and solve on one device; more GPUs are not used"
+"distribution:processes" = "The examples run in one process. tatva has an MPI module for partitioned meshes (tatva.mpi, through mpi4jax), which this adapter does not start"
+"device:mps" = "JAX has no Metal backend; on a Mac the run uses the CPU"
+"fields:points" = "Results are written on the finite-element mesh"
+
+[environment]
+# JAX and its CUDA 13 plugin are pinned together: a plugin of another version is ignored by
+# jaxlib and the run would use the CPU.
+python = [
+  "tatva>=0.12,<0.13; python_version >= '3.12'",
+  "scipy>=1.11",
+  "equinox>=0.13",
+  "optax>=0.2.4",
+  "jax==0.12.1",
+  "jax-cuda13-plugin[with-cuda]==0.12.1; sys_platform == 'linux'",
+  "jax2onnx>=0.21",
+  "onnx>=1.17",
+  "onnxruntime>=1.20",
+  "matplotlib>=3.9",
+  "imageio-ffmpeg>=0.5",
+]
+[environment.env]
+XLA_PYTHON_CLIENT_PREALLOCATE = "false"
+
+[examples.linear-elasticity]
+title = "Plate with a hole: linear elasticity"
+summary = "The stress concentration around a hole in a plate under tension, against Kirsch's closed-form solution"
+problem = "Plane-strain linear elasticity (E = 1, nu = 0.3) on the right half of a 2 x 2 plate with a central hole of radius 0.05: the symmetry line slides, the right edge carries a traction of 0.01 applied in 5 increments. The energy is integrated on bilinear quadrilaterals, the residual is its gradient, the tangent comes from coloured sparse differentiation."
+tags = ["structures", "fem", "elasticity", "stress-concentration", "2d"]
+source = "https://github.com/smec-ethz/tatva-docs/blob/main/notebooks/examples/linear_elasticity.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.linear-elasticity.params]
+length = 1.0
+height = 2.0
+radius = 0.05
+n_radial = 24
+n_angular = 48
+grading = 40.0
+youngs_modulus = 1.0
+poisson_ratio = 0.3
+plane_stress = false
+traction = 0.01
+compare_radius = 6.0
+steps = 5
+newton_iterations = 1
+linear_solver = "direct"
+log_every = 1
+frame_every = 1
+exaggeration = 10.0
+[examples.linear-elasticity.smoke]
+n_radial = 12
+n_angular = 24
+steps = 3
+[examples.linear-elasticity.dataset]
+name = "Mesh of the example"
+source = "generated"
+licence = "LGPL-3.0-or-later"
+[examples.linear-elasticity.expected."eval/stress_concentration_rel_err"]
+value = 0.00754
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float64, 1x RTX A5000"
+[examples.linear-elasticity.hardware]
+gpus = 0
+min_gpus = 0
+memory_gb = 4
+distribution = "single"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.linear-elasticity.plots]]
+title = "Newton residual"
+keys = ["sim/residual"]
+log_y = true
+[[examples.linear-elasticity.plots]]
+title = "Load and strain energy"
+keys = ["sim/load", "sim/strain_energy"]
+[examples.linear-elasticity.view]
+kind = "mesh"
+dims = 2
+fields = ["sigma_xx"]
+
+[examples.hyperelastic-3d]
+title = "Neo-Hookean bar in 3D"
+summary = "A compressible neo-Hookean bar of tetrahedra pulled to one and a half times its length, against the closed-form stress-stretch curve"
+problem = "psi = mu / 2 (I1 - 3 - 2 ln J) + lambda / 2 (ln J)^2 with mu = 500 and lambda = 1000 on a 10 x 1 x 1 bar of linear tetrahedra. Three faces slide on their planes, the far end is moved to a stretch of 1.5 in 10 increments with 6 Newton iterations each; the sides are free, so the deformation is uniaxial tension."
+tags = ["structures", "fem", "hyperelasticity", "neo-hookean", "3d"]
+source = "https://github.com/smec-ethz/tatva-docs/blob/main/notebooks/examples/hyperelastic_3d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.hyperelastic-3d.params]
+length = 10.0
+width = 1.0
+height = 1.0
+cells = [20, 3, 3]
+mu = 500.0
+lmbda = 1000.0
+stretch = 1.5
+steps = 10
+newton_iterations = 6
+linear_solver = "direct"
+log_every = 1
+frame_every = 1
+[examples.hyperelastic-3d.smoke]
+cells = [6, 2, 2]
+steps = 4
+[examples.hyperelastic-3d.dataset]
+name = "Mesh of the example"
+source = "generated"
+licence = "LGPL-3.0-or-later"
+[examples.hyperelastic-3d.expected."eval/curve_rel_l2"]
+value = 4.58e-11
+tolerance = 9.0
+direction = "lower"
+note = "measured with these settings, float64, 1x RTX A5000"
+[examples.hyperelastic-3d.hardware]
+gpus = 0
+min_gpus = 0
+memory_gb = 4
+distribution = "single"
+minutes = 2
+reference = "1x RTX A5000"
+[[examples.hyperelastic-3d.plots]]
+title = "Newton residual"
+keys = ["sim/residual"]
+log_y = true
+[[examples.hyperelastic-3d.plots]]
+title = "Nominal stress"
+keys = ["sim/stress"]
+[[examples.hyperelastic-3d.plots]]
+title = "Stretch and strain energy"
+keys = ["sim/stretch", "sim/strain_energy"]
+[examples.hyperelastic-3d.view]
+kind = "mesh"
+dims = 3
+fields = ["stress_xx"]
+
+[examples.elastodynamics-3d]
+title = "Stress wave in a bar"
+summary = "A force applied suddenly to the end of a clamped bar sends a wave back and forth, by explicit central differences"
+problem = "Linear elasticity (E = 200, nu = 0.3, rho = 1) on a 10 x 1 x 1 bar of linear tetrahedra, clamped at x = 0, with a total force of 5 on the face x = 10 from time 0. Leapfrog with a lumped mass matrix and a time step of half the shortest edge over the dilatational wave speed, for six one-way travel times."
+tags = ["structures", "fem", "elastodynamics", "explicit", "wave", "3d"]
+source = "https://github.com/smec-ethz/tatva-docs/blob/main/notebooks/examples/elastodynamics_3d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.elastodynamics-3d.params]
+length = 10.0
+width = 1.0
+height = 1.0
+cells = [40, 3, 3]
+youngs_modulus = 200.0
+poisson_ratio = 0.3
+density = 1.0
+force = 5.0
+cfl = 0.5
+substeps = 2
+steps = 240
+log_every = 20
+frame_every = 2
+exaggeration = 1.0
+[examples.elastodynamics-3d.smoke]
+cells = [20, 2, 2]
+steps = 120
+[examples.elastodynamics-3d.dataset]
+name = "Mesh of the example"
+source = "generated"
+licence = "LGPL-3.0-or-later"
+[examples.elastodynamics-3d.expected."eval/tip_rel_l2"]
+value = 0.0178
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float64, 1x RTX A5000"
+[examples.elastodynamics-3d.hardware]
+gpus = 0
+min_gpus = 0
+memory_gb = 2
+distribution = "single"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.elastodynamics-3d.plots]]
+title = "Energies"
+keys = ["sim/kinetic_energy", "sim/strain_energy", "sim/external_work"]
+[[examples.elastodynamics-3d.plots]]
+title = "Displacement of the loaded end"
+keys = ["sim/tip_displacement"]
+[examples.elastodynamics-3d.view]
+kind = "mesh"
+dims = 3
+fields = ["u_x", "speed"]

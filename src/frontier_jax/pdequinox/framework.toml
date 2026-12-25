@@ -1,0 +1,388 @@
+schema = 1
+id = "pdequinox"
+name = "PDEquinox"
+version = "0.1.2"
+licence = "MIT"
+homepage = "https://github.com/Ceyron/pdequinox"
+summary = "Neural operators on uniform grids in Equinox: ConvNet, ResNet, U-Net and FNO in 1D, 2D and 3D"
+citation = "Koehler et al., APEBench: A Benchmark for Autoregressive Neural Emulators of PDEs, NeurIPS 2024"
+
+[runtime]
+kind = "jax"
+adapter = "frontier_jax.pdequinox.adapter:PdequinoxAdapter"
+isolation = "inline"
+
+[capabilities]
+stages = ["prepare", "train", "resume", "evaluate", "infer", "export", "visualise"]
+devices = ["cpu", "cuda"]
+distribution = ["single", "devices"]
+export = ["onnx", "stablehlo"]
+fields = ["grid"]
+precision = ["float32", "float64"]
+
+[unsupported]
+"distribution:processes" = "PDEquinox models train in one process; several GPUs are used through JAX sharding (distribution: devices)"
+"device:mps" = "JAX has no Metal backend; on a Mac the run uses the CPU"
+"fields:mesh" = "PDEquinox works on uniform Cartesian grids only"
+
+[environment]
+# JAX and its CUDA 13 plugin are pinned together: a plugin of another version is ignored by
+# jaxlib and the run would use the CPU.
+python = [
+  "pdequinox>=0.1.2,<0.2",
+  "exponax>=0.2,<0.3",
+  "equinox>=0.13",
+  "optax>=0.2.4",
+  "jax==0.12.1",
+  "jax-cuda13-plugin[with-cuda]==0.12.1; sys_platform == 'linux'",
+  "jax2onnx>=0.21",
+  "onnx>=1.17",
+  "onnxruntime>=1.20",
+  "matplotlib>=3.9",
+  "imageio-ffmpeg>=0.5",
+]
+[environment.env]
+XLA_PYTHON_CLIENT_PREALLOCATE = "false"
+
+[examples.poisson-unet-1d]
+title = "U-Net as a Poisson solver"
+summary = "A 1D U-Net learns the map from a force field to the displacement it causes"
+problem = "-u'' = f on (0, 5), u = 0 at both ends; f is a box of random position and width. 720 training, 80 validation and 200 test pairs from a finite-difference direct solve."
+tags = ["neural-operator", "unet", "poisson", "1d"]
+source = "https://github.com/Ceyron/pdequinox/blob/main/docs/examples/train_unet_as_poisson_solver.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.poisson-unet-1d.params]
+architecture = "ClassicUNet"
+num_points = 64
+num_samples = 1000
+batch = 32
+steps = 2500
+learning_rate = 3e-4
+log_every = 50
+eval_every = 250
+[examples.poisson-unet-1d.params.network]
+hidden_channels = 32
+num_levels = 2
+activation = "relu"
+boundary_mode = "dirichlet"
+[examples.poisson-unet-1d.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+num_samples = 200
+[examples.poisson-unet-1d.dataset]
+name = "Box-forced 1D Poisson problems"
+source = "generated"
+licence = "MIT"
+[examples.poisson-unet-1d.expected."eval/rel_l2"]
+value = 0.00587
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX PRO 4000 Blackwell"
+[examples.poisson-unet-1d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "single"
+minutes = 1
+reference = "1x RTX PRO 4000 Blackwell"
+[[examples.poisson-unet-1d.plots]]
+title = "Training loss"
+keys = ["train/loss"]
+log_y = true
+[[examples.poisson-unet-1d.plots]]
+title = "Error on validation force fields"
+keys = ["val/rel_l2"]
+log_y = true
+[examples.poisson-unet-1d.view]
+kind = "grid"
+dims = 2
+fields = ["displacement"]
+
+[examples.poisson-resnet-1d]
+title = "ResNet as a Poisson solver"
+summary = "The same Poisson problem with a residual ConvNet, to compare architectures"
+problem = "-u'' = f on (0, 5), u = 0 at both ends; f is a box of random position and width."
+tags = ["neural-operator", "resnet", "poisson", "1d"]
+source = "https://github.com/Ceyron/pdequinox/blob/main/docs/examples/architecture_showcase.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.poisson-resnet-1d.params]
+architecture = "ClassicResNet"
+num_points = 64
+num_samples = 1000
+batch = 32
+steps = 2500
+learning_rate = 3e-4
+log_every = 50
+eval_every = 250
+[examples.poisson-resnet-1d.params.network]
+hidden_channels = 32
+num_blocks = 6
+activation = "relu"
+boundary_mode = "dirichlet"
+[examples.poisson-resnet-1d.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+num_samples = 200
+[examples.poisson-resnet-1d.dataset]
+name = "Box-forced 1D Poisson problems"
+source = "generated"
+licence = "MIT"
+[examples.poisson-resnet-1d.expected."eval/rel_l2"]
+value = 0.0963
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX PRO 4000 Blackwell"
+[examples.poisson-resnet-1d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "single"
+minutes = 1
+reference = "1x RTX PRO 4000 Blackwell"
+[[examples.poisson-resnet-1d.plots]]
+title = "Training loss"
+keys = ["train/loss"]
+log_y = true
+[[examples.poisson-resnet-1d.plots]]
+title = "Error on validation force fields"
+keys = ["val/rel_l2"]
+log_y = true
+[examples.poisson-resnet-1d.view]
+kind = "grid"
+dims = 2
+fields = ["displacement"]
+
+[examples.poisson-fno-1d]
+title = "Fourier neural operator as a Poisson solver"
+summary = "The same Poisson problem with an FNO; exported as StableHLO, since its spectral layers have no ONNX rule"
+problem = "-u'' = f on (0, 5), u = 0 at both ends; f is a box of random position and width."
+tags = ["neural-operator", "fno", "poisson", "1d"]
+source = "https://github.com/Ceyron/pdequinox/blob/main/docs/examples/architecture_showcase.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.poisson-fno-1d.params]
+architecture = "ClassicFNO"
+num_points = 64
+num_samples = 1000
+batch = 32
+steps = 2500
+learning_rate = 3e-4
+log_every = 50
+eval_every = 250
+[examples.poisson-fno-1d.params.network]
+hidden_channels = 32
+num_modes = 12
+num_blocks = 4
+[examples.poisson-fno-1d.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+num_samples = 200
+[examples.poisson-fno-1d.dataset]
+name = "Box-forced 1D Poisson problems"
+source = "generated"
+licence = "MIT"
+[examples.poisson-fno-1d.expected."eval/rel_l2"]
+value = 0.0638
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX PRO 4000 Blackwell"
+[examples.poisson-fno-1d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "single"
+minutes = 1
+reference = "1x RTX PRO 4000 Blackwell"
+[[examples.poisson-fno-1d.plots]]
+title = "Training loss"
+keys = ["train/loss"]
+log_y = true
+[[examples.poisson-fno-1d.plots]]
+title = "Error on validation force fields"
+keys = ["val/rel_l2"]
+log_y = true
+[examples.poisson-fno-1d.view]
+kind = "grid"
+dims = 2
+fields = ["displacement"]
+
+[examples.kolmogorov-unet-2d]
+title = "U-Net emulator of 2D turbulence"
+summary = "A 2D U-Net steps Kolmogorov flow forward in time, rolled out against the spectral solver that taught it"
+problem = "Learn vorticity(t) -> vorticity(t + 0.1) of the forced 2D Navier-Stokes equations (Kolmogorov flow) on a periodic square of side 2 pi, viscosity 0.01, 64 x 64 points, from 100 trajectories of 50 steps an Exponax stepper computes; test 60-step rollouts from 16 further initial conditions."
+tags = ["neural-operator", "unet", "navier-stokes", "turbulence", "2d"]
+source = "https://github.com/Ceyron/pdequinox/blob/main/docs/examples/architecture_showcase.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.kolmogorov-unet-2d.params]
+stepper = "KolmogorovFlowVorticity"
+dims = 2
+domain_extent = 6.283185307179586
+num_points = 64
+dt = 0.01
+substeps = 10
+stepper_args = { diffusivity = 0.01, drag = -0.1 }
+initial = { kind = "diffused_noise", max_one = true }
+warmup = 300
+channel_names = ["vorticity"]
+architecture = "ClassicUNet"
+network = { hidden_channels = 32, num_levels = 3, activation = "gelu" }
+normalise = true
+residual = true
+# trained on four of its own steps, with a little noise: one-step training is more accurate
+# for a step and unstable over a long rollout
+unroll = 4
+noise = 0.003
+# the error of the emulator is learned, not rounded: TF32 products train it 1.7 times faster
+matmul_precision = "tensorfloat32"
+train_samples = 100
+train_horizon = 50
+val_samples = 8
+test_samples = 16
+val_horizon = 60
+batch = 32
+steps = 10000
+learning_rate = 1e-3
+schedule = "cosine"
+log_every = 100
+eval_every = 1000
+seed = 0
+[examples.kolmogorov-unet-2d.smoke]
+steps = 20
+log_every = 10
+eval_every = 20
+num_points = 24
+warmup = 4
+train_samples = 4
+train_horizon = 6
+val_samples = 2
+test_samples = 2
+val_horizon = 6
+batch = 4
+network = { hidden_channels = 8, num_levels = 2 }
+[examples.kolmogorov-unet-2d.dataset]
+name = "Kolmogorov flow trajectories from the Exponax stepper"
+source = "generated"
+licence = "MIT"
+[examples.kolmogorov-unet-2d.expected."eval/nrmse_step_10"]
+value = 0.0448
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.kolmogorov-unet-2d.expected."eval/nrmse_rollout"]
+value = 0.193
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.kolmogorov-unet-2d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 8
+memory_gb = 8
+distribution = "devices"
+minutes = 15
+reference = "1x RTX A5000"
+[[examples.kolmogorov-unet-2d.plots]]
+title = "Training loss"
+keys = ["train/loss"]
+log_y = true
+[[examples.kolmogorov-unet-2d.plots]]
+title = "Rollout error on validation trajectories"
+keys = ["val/nrmse_step_1", "val/nrmse_rollout", "val/nrmse_final"]
+log_y = true
+[examples.kolmogorov-unet-2d.view]
+kind = "grid"
+dims = 2
+fields = ["vorticity"]
+
+[examples.kolmogorov-fno-2d]
+title = "Fourier neural operator for 2D turbulence"
+summary = "The same flow with a Fourier neural operator, to compare architectures"
+problem = "Learn vorticity(t) -> vorticity(t + 0.1) of the forced 2D Navier-Stokes equations (Kolmogorov flow) on a periodic square of side 2 pi, viscosity 0.01, 64 x 64 points, from 100 trajectories of 50 steps an Exponax stepper computes; test 60-step rollouts from 16 further initial conditions."
+tags = ["neural-operator", "fno", "navier-stokes", "turbulence", "2d"]
+source = "https://github.com/Ceyron/pdequinox/blob/main/docs/examples/architecture_showcase.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.kolmogorov-fno-2d.params]
+stepper = "KolmogorovFlowVorticity"
+dims = 2
+domain_extent = 6.283185307179586
+num_points = 64
+dt = 0.01
+substeps = 10
+stepper_args = { diffusivity = 0.01, drag = -0.1 }
+initial = { kind = "diffused_noise", max_one = true }
+warmup = 300
+channel_names = ["vorticity"]
+architecture = "ClassicFNO"
+network = { hidden_channels = 32, num_modes = 16, num_blocks = 4 }
+normalise = true
+residual = true
+# trained on four of its own steps, with a little noise: one-step training is more accurate
+# for a step and unstable over a long rollout
+unroll = 4
+noise = 0.003
+# the error of the emulator is learned, not rounded: TF32 products train it 1.7 times faster
+matmul_precision = "tensorfloat32"
+train_samples = 100
+train_horizon = 50
+val_samples = 8
+test_samples = 16
+val_horizon = 60
+batch = 32
+steps = 10000
+learning_rate = 1e-3
+schedule = "cosine"
+log_every = 100
+eval_every = 1000
+seed = 0
+[examples.kolmogorov-fno-2d.smoke]
+steps = 20
+log_every = 10
+eval_every = 20
+num_points = 24
+warmup = 4
+train_samples = 4
+train_horizon = 6
+val_samples = 2
+test_samples = 2
+val_horizon = 6
+batch = 4
+network = { hidden_channels = 8, num_modes = 4, num_blocks = 2 }
+[examples.kolmogorov-fno-2d.dataset]
+name = "Kolmogorov flow trajectories from the Exponax stepper"
+source = "generated"
+licence = "MIT"
+[examples.kolmogorov-fno-2d.expected."eval/nrmse_step_10"]
+value = 0.105
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX PRO 4000 Blackwell"
+[examples.kolmogorov-fno-2d.expected."eval/nrmse_rollout"]
+value = 0.392
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX PRO 4000 Blackwell"
+[examples.kolmogorov-fno-2d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 8
+memory_gb = 8
+distribution = "devices"
+minutes = 4
+reference = "1x RTX PRO 4000 Blackwell"
+[[examples.kolmogorov-fno-2d.plots]]
+title = "Training loss"
+keys = ["train/loss"]
+log_y = true
+[[examples.kolmogorov-fno-2d.plots]]
+title = "Rollout error on validation trajectories"
+keys = ["val/nrmse_step_1", "val/nrmse_rollout", "val/nrmse_final"]
+log_y = true
+[examples.kolmogorov-fno-2d.view]
+kind = "grid"
+dims = 2
+fields = ["vorticity"]

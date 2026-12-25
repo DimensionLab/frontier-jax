@@ -1,0 +1,610 @@
+schema = 1
+id = "exponax"
+name = "Exponax"
+version = "0.2.1"
+licence = "MIT"
+homepage = "https://github.com/Ceyron/exponax"
+summary = "Differentiable spectral solvers (ETDRK) for semi-linear PDEs on periodic domains in 1D, 2D and 3D, and neural operators trained on their data"
+citation = "Koehler et al., APEBench: A Benchmark for Autoregressive Neural Emulators of PDEs, NeurIPS 2024"
+
+[runtime]
+kind = "jax"
+adapter = "frontier_jax.exponax.adapter:ExponaxAdapter"
+isolation = "inline"
+
+[capabilities]
+stages = ["prepare", "train", "resume", "evaluate", "infer", "export", "visualise"]
+devices = ["cpu", "cuda"]
+distribution = ["single", "devices"]
+export = ["onnx", "stablehlo"]
+fields = ["grid"]
+precision = ["float32", "float64"]
+
+[unsupported]
+"distribution:processes" = "Exponax runs in one process; several GPUs take an ensemble of initial conditions through JAX sharding (distribution: devices)"
+"device:mps" = "JAX has no Metal backend; on a Mac the run uses the CPU"
+"fields:mesh" = "Exponax solves on uniform periodic grids only"
+
+[environment]
+# JAX and its CUDA 13 plugin are pinned together: a plugin of another version is ignored by
+# jaxlib and the run would use the CPU.
+python = [
+  "exponax>=0.2,<0.3",
+  "equinox>=0.13",
+  "optax>=0.2.4",
+  "jax==0.12.1",
+  "jax-cuda13-plugin[with-cuda]==0.12.1; sys_platform == 'linux'",
+  "jax2onnx>=0.21",
+  "onnx>=1.17",
+  "onnxruntime>=1.20",
+  "matplotlib>=3.9",
+  "imageio-ffmpeg>=0.5",
+]
+[environment.env]
+XLA_PYTHON_CLIENT_PREALLOCATE = "false"
+
+[examples.advection-2d]
+title = "Advection 2D"
+summary = "A scalar carried across a periodic box, against the closed-form solution"
+problem = "u_t + c . grad u = 0 on the periodic unit square, c = (0.4, 1.0), 100 x 100 points, dt = 0.01"
+tags = ["solver", "spectral", "advection", "2d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/solver_showcase_2d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.advection-2d.params]
+stepper = "Advection"
+dims = 2
+domain_extent = 1.0
+num_points = 100
+dt = 0.01
+stepper_args = { velocity = [0.4, 1.0] }
+initial = { kind = "sine" }
+steps = 200
+log_every = 20
+frame_every = 2
+reference = "analytic"
+reference_steps = 200
+[examples.advection-2d.smoke]
+steps = 20
+num_points = 32
+reference_steps = 20
+[examples.advection-2d.dataset]
+name = "Initial condition and reference of the example"
+source = "generated"
+licence = "MIT"
+[examples.advection-2d.expected."eval/rel_l2"]
+value = 1.61e-05
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.advection-2d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.advection-2d.plots]]
+title = "Monitored quantities"
+keys = ["sim/mean_square", "sim/max_abs"]
+[[examples.advection-2d.plots]]
+title = "Throughput"
+keys = ["perf/mcells_per_s"]
+[examples.advection-2d.view]
+kind = "grid"
+dims = 2
+fields = ["u"]
+
+[examples.burgers-1d]
+title = "Burgers 1D"
+summary = "Shock formation in the viscous Burgers equation"
+problem = "u_t + u u_x = nu u_xx on a periodic interval of length 1, nu = 0.03, 256 points, dt = 0.005, random Fourier initial condition"
+tags = ["solver", "spectral", "burgers", "1d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/solver_showcase_1d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.burgers-1d.params]
+stepper = "Burgers"
+dims = 1
+domain_extent = 1.0
+num_points = 256
+dt = 0.005
+stepper_args = { diffusivity = 0.03 }
+initial = { kind = "fourier", cutoff = 5 }
+steps = 200
+log_every = 20
+frame_every = 1
+reference = "half_step"
+reference_steps = 200
+[examples.burgers-1d.smoke]
+steps = 20
+num_points = 64
+reference_steps = 20
+[examples.burgers-1d.dataset]
+name = "Initial condition and reference of the example"
+source = "generated"
+licence = "MIT"
+[examples.burgers-1d.expected."eval/rel_l2"]
+value = 2.85e-05
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.burgers-1d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.burgers-1d.plots]]
+title = "Monitored quantities"
+keys = ["sim/mean_square", "sim/max_abs"]
+[[examples.burgers-1d.plots]]
+title = "Throughput"
+keys = ["perf/mcells_per_s"]
+[examples.burgers-1d.view]
+kind = "grid"
+dims = 2
+fields = ["u"]
+
+[examples.kuramoto-sivashinsky-1d]
+title = "Kuramoto-Sivashinsky 1D"
+summary = "Spatio-temporal chaos on a long periodic interval"
+problem = "u_t + u u_x + u_xx + u_xxxx = 0 on a periodic interval of length 60, 256 points, dt = 0.1, started on the attractor after 500 warm-up steps"
+tags = ["solver", "spectral", "chaos", "1d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/solver_showcase_1d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.kuramoto-sivashinsky-1d.params]
+stepper = "KuramotoSivashinsky"
+dims = 1
+domain_extent = 60.0
+num_points = 256
+dt = 0.1
+initial = { kind = "fourier", cutoff = 5 }
+warmup = 500
+steps = 800
+log_every = 50
+frame_every = 2
+reference = "half_step"
+reference_steps = 20
+[examples.kuramoto-sivashinsky-1d.smoke]
+steps = 40
+num_points = 64
+warmup = 50
+reference_steps = 10
+[examples.kuramoto-sivashinsky-1d.dataset]
+name = "Initial condition and reference of the example"
+source = "generated"
+licence = "MIT"
+[examples.kuramoto-sivashinsky-1d.expected."eval/rel_l2"]
+value = 0.000462
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.kuramoto-sivashinsky-1d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.kuramoto-sivashinsky-1d.plots]]
+title = "Monitored quantities"
+keys = ["sim/mean_square", "sim/max_abs"]
+[[examples.kuramoto-sivashinsky-1d.plots]]
+title = "Throughput"
+keys = ["perf/mcells_per_s"]
+[examples.kuramoto-sivashinsky-1d.view]
+kind = "grid"
+dims = 2
+fields = ["u"]
+
+[examples.korteweg-de-vries-1d]
+title = "Korteweg-de Vries 1D"
+summary = "Soliton trains from a smooth initial condition"
+problem = "u_t - 6 u u_x + u_xxx = mu u_xxxx on a periodic interval of length 20, 256 points, dt = 0.01"
+tags = ["solver", "spectral", "dispersive", "1d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/solver_showcase_1d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.korteweg-de-vries-1d.params]
+stepper = "KortewegDeVries"
+dims = 1
+domain_extent = 20.0
+num_points = 256
+dt = 0.01
+initial = { kind = "fourier", cutoff = 3 }
+steps = 600
+log_every = 50
+frame_every = 2
+reference = "half_step"
+reference_steps = 50
+[examples.korteweg-de-vries-1d.smoke]
+steps = 40
+num_points = 64
+reference_steps = 10
+[examples.korteweg-de-vries-1d.dataset]
+name = "Initial condition and reference of the example"
+source = "generated"
+licence = "MIT"
+[examples.korteweg-de-vries-1d.expected."eval/rel_l2"]
+value = 0.00283
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.korteweg-de-vries-1d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.korteweg-de-vries-1d.plots]]
+title = "Monitored quantities"
+keys = ["sim/mean_square", "sim/max_abs"]
+[[examples.korteweg-de-vries-1d.plots]]
+title = "Throughput"
+keys = ["perf/mcells_per_s"]
+[examples.korteweg-de-vries-1d.view]
+kind = "grid"
+dims = 2
+fields = ["u"]
+
+[examples.kolmogorov-flow-2d]
+title = "Kolmogorov flow 2D"
+summary = "Forced two-dimensional turbulence in vorticity form"
+problem = "Vorticity form of the incompressible Navier-Stokes equations on a 2 pi periodic square with sinusoidal forcing at mode 4 and linear drag, nu = 0.002, 256 x 256 points, dt = 0.1 in 25 substeps"
+tags = ["solver", "spectral", "navier-stokes", "turbulence", "2d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/solver_showcase_2d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.kolmogorov-flow-2d.params]
+stepper = "KolmogorovFlowVorticity"
+dims = 2
+domain_extent = 6.283185307179586
+num_points = 256
+dt = 0.004
+substeps = 25
+stepper_args = { diffusivity = 0.002, drag = -0.1, order = 4 }
+initial = { kind = "diffused_noise", max_one = true }
+warmup = 300
+steps = 300
+log_every = 10
+frame_every = 1
+reference = "half_step"
+reference_steps = 5
+channel_names = ["vorticity"]
+[examples.kolmogorov-flow-2d.smoke]
+steps = 6
+num_points = 48
+warmup = 2
+substeps = 4
+reference_steps = 2
+log_every = 2
+[examples.kolmogorov-flow-2d.dataset]
+name = "Initial condition and reference of the example"
+source = "generated"
+licence = "MIT"
+[examples.kolmogorov-flow-2d.expected."eval/rel_l2"]
+value = 9.76e-06
+tolerance = 9.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.kolmogorov-flow-2d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 4
+memory_gb = 4
+distribution = "devices"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.kolmogorov-flow-2d.plots]]
+title = "Monitored quantities"
+keys = ["sim/mean_square", "sim/max_abs"]
+[[examples.kolmogorov-flow-2d.plots]]
+title = "Throughput"
+keys = ["perf/mcells_per_s"]
+[examples.kolmogorov-flow-2d.view]
+kind = "grid"
+dims = 2
+fields = ["vorticity"]
+
+[examples.kolmogorov-flow-3d]
+title = "Kolmogorov flow 3D"
+summary = "Three-dimensional turbulence sustained by a large-scale force, with its vortices and the -5/3 slope of its energy spectrum"
+problem = "Incompressible Navier-Stokes equations on a periodic cube of side 2 pi with the force sin(y) along x, nu = 0.005, 129^3 points, time step 0.002. 60 time units of spin-up, then 9.6 time units filmed; the energy spectrum, averaged over 6 time units, is fitted over wavenumbers 2 to 10. The upstream notebook uses nu = 0.002 on 259^3 points; on 129^3 the smallest eddies of that viscosity are not resolved."
+tags = ["solver", "spectral", "navier-stokes", "turbulence", "3d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/kolmogorov_flow_3d_with_spectral_analysis.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.kolmogorov-flow-3d.params]
+stepper = "KolmogorovFlowVelocity"
+dims = 3
+domain_extent = 6.283185307179586
+num_points = 129
+dt = 0.002
+substeps = 20
+stepper_args = { diffusivity = 0.005, injection_mode = 1, drag = 0.0, order = 4 }
+initial = { kind = "random_field", exponent = 3.0, max_one = true, channels = 3 }
+warmup = 1500
+steps = 240
+log_every = 10
+frame_every = 1
+frame_fields = ["q", "speed"]
+isosurface = "q"
+isosurface_colour = "speed"
+isosurface_percentile = 97.5
+spectrum_range = [2, 10]
+spectrum_samples = 16
+film_title = "Vortices in 3D Kolmogorov flow"
+reference = "half_step"
+reference_steps = 5
+channel_names = ["u", "v", "w"]
+[examples.kolmogorov-flow-3d.smoke]
+steps = 4
+num_points = 17
+warmup = 2
+reference_steps = 2
+log_every = 2
+spectrum_range = [1, 5]
+spectrum_samples = 1
+[examples.kolmogorov-flow-3d.dataset]
+name = "Initial condition and reference of the example"
+source = "generated"
+licence = "MIT"
+[examples.kolmogorov-flow-3d.expected."eval/rel_l2"]
+value = 6.03e-06
+tolerance = 9.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A4000"
+[examples.kolmogorov-flow-3d.expected."eval/spectral_slope_err"]
+value = 0.17
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A4000"
+[examples.kolmogorov-flow-3d.hardware]
+gpus = 1
+min_gpus = 1
+gpu_memory_gb = 16
+memory_gb = 16
+distribution = "devices"
+minutes = 27
+reference = "1x RTX A4000"
+[[examples.kolmogorov-flow-3d.plots]]
+title = "Monitored quantities"
+keys = ["sim/mean_square", "sim/max_abs"]
+[[examples.kolmogorov-flow-3d.plots]]
+title = "Throughput"
+keys = ["perf/mcells_per_s"]
+[examples.kolmogorov-flow-3d.view]
+kind = "grid"
+dims = 3
+fields = ["u"]
+
+[examples.gray-scott-2d]
+title = "Gray-Scott reaction-diffusion 2D"
+summary = "Pattern formation from two reacting, diffusing species"
+problem = "Gray-Scott system on the periodic unit square, diffusivities 2e-5 and 1e-5, feed 0.04, kill 0.06, 128 x 128 points, dt = 10 in 10 substeps"
+tags = ["solver", "spectral", "reaction-diffusion", "2d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/solver_showcase_2d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.gray-scott-2d.params]
+stepper = "GrayScott"
+dims = 2
+domain_extent = 1.0
+num_points = 128
+dt = 1.0
+substeps = 10
+stepper_args = { feed_rate = 0.04, kill_rate = 0.06 }
+initial = { kind = "gray_scott" }
+steps = 400
+log_every = 20
+frame_every = 2
+reference = "half_step"
+reference_steps = 10
+channel_names = ["u", "v"]
+[examples.gray-scott-2d.smoke]
+steps = 6
+num_points = 32
+substeps = 2
+reference_steps = 2
+log_every = 2
+[examples.gray-scott-2d.dataset]
+name = "Initial condition and reference of the example"
+source = "generated"
+licence = "MIT"
+[examples.gray-scott-2d.expected."eval/rel_l2"]
+value = 0.000308
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.gray-scott-2d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.gray-scott-2d.plots]]
+title = "Monitored quantities"
+keys = ["sim/mean_square", "sim/max_abs"]
+[[examples.gray-scott-2d.plots]]
+title = "Throughput"
+keys = ["perf/mcells_per_s"]
+[examples.gray-scott-2d.view]
+kind = "grid"
+dims = 2
+fields = ["v"]
+
+[examples.swift-hohenberg-3d]
+title = "Swift-Hohenberg 3D"
+summary = "Three-dimensional pattern formation, viewed as a volume"
+problem = "Swift-Hohenberg equation on a periodic cube of side 20 pi, 64^3 points, dt = 0.5 in 5 substeps"
+tags = ["solver", "spectral", "pattern-formation", "3d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/solver_showcase_3d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.swift-hohenberg-3d.params]
+stepper = "SwiftHohenberg"
+dims = 3
+domain_extent = 62.83185307179586
+# the unstable waves reach mode 14 of this box; below 56 points the cubic term that
+# saturates them is dealiased away and the solution grows without bound
+num_points = 64
+dt = 0.1
+substeps = 5
+initial = { kind = "fourier", cutoff = 5, max_one = true }
+steps = 120
+log_every = 10
+frame_every = 2
+film_title = "Swift-Hohenberg pattern formation in 3D"
+reference = "half_step"
+reference_steps = 10
+[examples.swift-hohenberg-3d.smoke]
+steps = 4
+num_points = 16
+domain_extent = 12.566370614359172
+substeps = 1
+reference_steps = 2
+log_every = 2
+[examples.swift-hohenberg-3d.dataset]
+name = "Initial condition and reference of the example"
+source = "generated"
+licence = "MIT"
+[examples.swift-hohenberg-3d.expected."eval/rel_l2"]
+value = 0.000621
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX 4000 Ada Generation"
+[examples.swift-hohenberg-3d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 4
+memory_gb = 4
+distribution = "devices"
+minutes = 2
+reference = "1x RTX 4000 Ada Generation"
+[[examples.swift-hohenberg-3d.plots]]
+title = "Monitored quantities"
+keys = ["sim/mean_square", "sim/max_abs"]
+[[examples.swift-hohenberg-3d.plots]]
+title = "Throughput"
+keys = ["perf/mcells_per_s"]
+[examples.swift-hohenberg-3d.view]
+kind = "grid"
+dims = 3
+fields = ["u"]
+
+[examples.burgers-3d]
+title = "Burgers 3D"
+summary = "Three velocity components steepening into shocks in a periodic cube"
+problem = "u_t + (u . grad) u = nu lap u on the periodic unit cube, nu = 0.01, 48^3 points, dt = 0.01, three channels"
+tags = ["solver", "spectral", "burgers", "3d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/solver_showcase_3d.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.burgers-3d.params]
+stepper = "Burgers"
+dims = 3
+domain_extent = 1.0
+num_points = 48
+dt = 0.01
+stepper_args = { diffusivity = 0.01 }
+initial = { kind = "fourier", cutoff = 3, channels = 3, max_one = true }
+steps = 80
+log_every = 10
+frame_every = 1
+reference = "half_step"
+reference_steps = 40
+channel_names = ["u", "v", "w"]
+[examples.burgers-3d.smoke]
+steps = 4
+num_points = 16
+reference_steps = 2
+log_every = 2
+[examples.burgers-3d.dataset]
+name = "Initial condition and reference of the example"
+source = "generated"
+licence = "MIT"
+[examples.burgers-3d.expected."eval/rel_l2"]
+value = 0.000476
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.burgers-3d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 4
+memory_gb = 4
+distribution = "devices"
+minutes = 2
+reference = "1x RTX A5000"
+[[examples.burgers-3d.plots]]
+title = "Monitored quantities"
+keys = ["sim/mean_square", "sim/max_abs"]
+[[examples.burgers-3d.plots]]
+title = "Throughput"
+keys = ["perf/mcells_per_s"]
+[examples.burgers-3d.view]
+kind = "grid"
+dims = 3
+fields = ["u"]
+
+[examples.burgers-operator-1d]
+title = "Neural operator for Burgers 1D"
+summary = "An autoregressive emulator of the Burgers equation, trained on Exponax trajectories and rolled out against the solver"
+problem = "Learn u(t) -> u(t + dt) for u_t + u u_x = nu u_xx on a periodic interval, nu = 0.03, 100 points, dt = 0.01, from 200 trajectories of 50 steps; test 100-step rollouts from 20 further initial conditions."
+tags = ["neural-operator", "autoregressive", "burgers", "1d"]
+source = "https://github.com/Ceyron/exponax/blob/main/docs/examples/learning_burgers_autoregressive_neural_operator.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.burgers-operator-1d.params]
+architecture = "periodic_convnet"
+network = { hidden_channels = 32, depth = 5 }
+train_samples = 200
+train_horizon = 50
+val_samples = 10
+test_samples = 20
+val_horizon = 100
+batch = 100
+steps = 5000
+learning_rate = 1e-4
+schedule = "exponential"
+decay_steps = 500
+decay_rate = 0.9
+log_every = 100
+eval_every = 500
+[examples.burgers-operator-1d.smoke]
+steps = 40
+log_every = 20
+eval_every = 40
+train_samples = 20
+val_samples = 4
+test_samples = 4
+val_horizon = 20
+[examples.burgers-operator-1d.dataset]
+name = "Burgers trajectories from the Exponax stepper"
+source = "generated"
+licence = "MIT"
+[examples.burgers-operator-1d.expected."eval/nrmse_rollout"]
+value = 0.046
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A4000"
+[examples.burgers-operator-1d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 2
+reference = "1x RTX A4000"
+[[examples.burgers-operator-1d.plots]]
+title = "Training loss"
+keys = ["train/loss"]
+log_y = true
+[[examples.burgers-operator-1d.plots]]
+title = "Rollout error on validation trajectories"
+keys = ["val/nrmse_step_1", "val/nrmse_rollout", "val/nrmse_final"]
+log_y = true
+[examples.burgers-operator-1d.view]
+kind = "grid"
+dims = 2
+fields = ["u"]

@@ -1,0 +1,46 @@
+[project]
+name = "frontier-jax"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "JAX physics-AI frameworks in Frontier: one JAX runtime, thin adapters for PINNs, neural operators, differentiable CFD and differentiable structures"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+# The Frontier SDK (`frontier.frameworks`) comes with the Frontier runtime this extension is
+# installed into; it is not declared here because the name `frontier` on PyPI belongs to an
+# unrelated project. `python -m frontier_plugins` checks the API range below before loading.
+#
+# JAX and the frameworks are not dependencies: an extension is installed on the Frontier
+# server and on every machine it sends a job to, whatever the job is. A framework run brings
+# what it needs itself (`environment: {provision: true}`, or `python -m frontier.frameworks
+# provision jinns`); each framework.toml lists it with the versions it was tested with.
+dependencies = [
+  "frontier-plugins>=1,<2",
+  "numpy>=1.26",
+]
+
+[project.urls]
+Source = "https://github.com/DimensionLab/frontier-jax"
+
+[project.entry-points."frontier.plugins"]
+frontier-jax = "frontier_jax"
+
+[project.entry-points."frontier.frameworks"]
+jinns = "frontier_jax.jinns"
+exponax = "frontier_jax.exponax"
+pdequinox = "frontier_jax.pdequinox"
+xlb = "frontier_jax.xlb"
+jaxsso = "frontier_jax.jaxsso"
+tatva = "frontier_jax.tatva"
+
+[build-system]
+requires = ["uv_build>=0.8.9,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "UP", "B", "SIM", "I"]
+
+[tool.pytest.ini_options]
+markers = ["slow: trains or simulates for tens of seconds on a CPU"]

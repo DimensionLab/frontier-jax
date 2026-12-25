@@ -1,0 +1,315 @@
+schema = 1
+id = "jaxsso"
+name = "JaxSSO"
+version = "1.1.1"
+licence = "MIT"
+homepage = "https://github.com/GaoyuanWu/JaxSSO"
+summary = "Differentiable finite elements for trusses, frames and MITC-4 shells: shape optimisation through the solve, modal analysis and Newmark time integration"
+citation = "Wu, A framework for structural shape optimization based on automatic differentiation, the adjoint method and accelerated linear algebra, Struct. Multidiscip. Optim. 66, 151 (2023)"
+
+[runtime]
+kind = "jax"
+adapter = "frontier_jax.jaxsso.adapter:JaxssoAdapter"
+isolation = "inline"
+
+[capabilities]
+stages = ["prepare", "train", "resume", "evaluate", "infer", "export", "visualise"]
+devices = ["cpu", "cuda"]
+distribution = ["single"]
+export = ["stablehlo"]
+fields = ["mesh", "grid"]
+precision = ["float64"]
+
+[unsupported]
+"precision:float32" = "JaxSSO switches JAX to 64-bit when it is imported, and its stiffness systems (steel moduli of 2e11 Pa against millimetre displacements) are not solvable in single precision"
+"export:onnx" = "The ONNX exporter here is single precision only and JaxSSO computes in float64; export StableHLO, which keeps float64"
+"distribution:devices" = "A JaxSSO solve is one linear system on one device; more GPUs are not used"
+"distribution:processes" = "JaxSSO has no multi-process solver"
+"device:mps" = "JAX has no Metal backend; on a Mac the run uses the CPU"
+"fields:points" = "Results are written on the finite-element mesh"
+
+[environment]
+# JAX and its CUDA 13 plugin are pinned together: a plugin of another version is ignored by
+# jaxlib and the run would use the CPU.
+python = [
+  "JaxSSO>=1.1,<1.2",
+  "equinox>=0.13",
+  "optax>=0.2.4",
+  "jax==0.12.1",
+  "jax-cuda13-plugin[with-cuda]==0.12.1; sys_platform == 'linux'",
+  "jax2onnx>=0.21",
+  "onnx>=1.17",
+  "onnxruntime>=1.20",
+  "matplotlib>=3.9",
+  "imageio-ffmpeg>=0.5",
+]
+[environment.env]
+XLA_PYTHON_CLIENT_PREALLOCATE = "false"
+
+[examples.truss-3d-shape]
+title = "3D truss bridge: shape optimisation"
+summary = "A box truss turns into a basket-handle arch as gradient descent through the solve moves its top chords"
+problem = "80 steel bars (E = 200 GPa, A = 15 cm^2) on 28 nodes span 18 m between four pinned corners, loaded by 35 kN on every interior deck node and self-weight. Minimise the strain energy over the lateral (y) and vertical (z) coordinates of the 14 top-chord nodes, 0.6 m <= z <= 4.5 m, inward lean up to 0.45 m from the centre line."
+tags = ["structures", "truss", "shape-optimisation", "differentiable-solver", "3d"]
+source = "https://github.com/GaoyuanWu/JaxSSO/blob/main/Examples/Truss_3D_Shape.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.truss-3d-shape.params]
+structure = "truss_bridge"
+solver = "dense"
+predict_solver = "dense"
+optimiser = "adam"
+learning_rate = 0.05
+steps = 300
+log_every = 10
+eval_every = 10
+[examples.truss-3d-shape.smoke]
+steps = 30
+log_every = 5
+eval_every = 5
+[examples.truss-3d-shape.dataset]
+name = "Geometry of the example"
+source = "generated"
+licence = "MIT"
+[examples.truss-3d-shape.expected."eval/reduction"]
+value = 0.704
+tolerance = 0.02
+direction = "higher"
+note = "measured: 300 Adam steps with bounds, float64, Apple M1 Max CPU (strain energy 3,665.72 J -> 1,084.18 J); the upstream notebook reaches 70.4 % (1,084.87 J) with MMA"
+[examples.truss-3d-shape.expected."eval/initial_rel_err"]
+value = 1.1e-7
+tolerance = 20.0
+direction = "lower"
+note = "measured against the 3,665.72 J the upstream notebook prints, which is rounded to 1.4e-6"
+[examples.truss-3d-shape.hardware]
+gpus = 0
+min_gpus = 0
+memory_gb = 2
+distribution = "single"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.truss-3d-shape.plots]]
+title = "Strain energy"
+keys = ["train/strain_energy", "eval/strain_energy"]
+log_y = true
+[[examples.truss-3d-shape.plots]]
+title = "Deflection"
+keys = ["eval/max_deflection_mm"]
+[examples.truss-3d-shape.view]
+kind = "mesh"
+dims = 3
+fields = ["displacement", "shape_change", "member_force"]
+
+[examples.gridshell-station-shape]
+title = "Station grid shell: shape optimisation"
+summary = "The heights of a 2,829-node grid shell are optimised by JaxSSO's filtered, normalised gradient descent, step for step as upstream"
+problem = "8,266 beams (0.1 m x 0.2 m section, E = 3.79 GPa) on the triangulated roof of a station, boundary nodes pinned, a point load of 10 on each of the 2,806 free nodes. Minimise the strain energy over the free heights, smoothed by a linear cone filter of radius 4 m, with 150 steps of gradient descent of step 0.1 on the gradient divided by its largest entry."
+tags = ["structures", "gridshell", "beams", "shape-optimisation", "differentiable-solver", "3d"]
+source = "https://github.com/GaoyuanWu/JaxSSO/blob/main/Examples/Gridshell_Station_Shape.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.gridshell-station-shape.params]
+structure = "gridshell_station"
+solver = "sparse"
+predict_solver = "sparse"
+filter_radius = 4.0
+normalise_gradient = true
+optimiser = "sgd"
+learning_rate = 0.1
+steps = 150
+log_every = 5
+eval_every = 10
+[examples.gridshell-station-shape.smoke]
+steps = 4
+log_every = 2
+eval_every = 2
+[examples.gridshell-station-shape.unsupported]
+"export:stablehlo" = "The 16,905 unknowns of this example are solved by SuperLU on the host, which an exported program cannot contain; set predict_solver to cg for a solve that exports (slow on this ill-conditioned beam grid)"
+[examples.gridshell-station-shape.dataset]
+name = "Station grid shell (Station.json)"
+source = "https://raw.githubusercontent.com/GaoyuanWu/JaxSSO/aeb2b62e226efe19d8700c79e298345261cfc471/Examples/Data/Station.json"
+licence = "MIT"
+size_mb = 0.3
+sha256 = "c391420e5cd371525a14d9b518edb5f1c1cf17b36a1f59a28bdf60710863c3a4"
+citation = "Distributed in the JaxSSO repository (MIT). The geometry is from Favilli et al., Geometric deep learning for statics-aware grid shells, Comput. Graph. Forum 43 (2024), whose own repository (GeomDL4GridShell) is GPL-3.0. The file is downloaded when the example runs and is not part of this extension."
+[examples.gridshell-station-shape.expected."eval/reduction"]
+value = 0.988
+tolerance = 0.05
+direction = "higher"
+note = "measured with these settings, float64, 1x RTX A5000"
+[examples.gridshell-station-shape.hardware]
+gpus = 0
+min_gpus = 0
+memory_gb = 4
+distribution = "single"
+minutes = 2
+reference = "1x RTX A5000"
+[[examples.gridshell-station-shape.plots]]
+title = "Strain energy"
+keys = ["train/strain_energy", "eval/strain_energy"]
+log_y = true
+[[examples.gridshell-station-shape.plots]]
+title = "Deflection"
+keys = ["eval/max_deflection_mm"]
+[examples.gridshell-station-shape.view]
+kind = "mesh"
+dims = 3
+fields = ["displacement", "shape_change", "member_force"]
+
+[examples.shell-pressure-form-finding]
+title = "Pressure shell: form finding"
+summary = "A nearly flat shell under pressure finds a doubly curved vault that carries the load in membrane action"
+problem = "A 10 m x 10 m shell of 100 MITC-4 elements (t = 80 mm, E = 30 GPa, nu = 0.2), pinned at its four corner regions, under a follower pressure of 5 kPa. Minimise the strain energy over the heights of the 109 free nodes, 0 <= z <= 3.2 m, smoothed by a cone filter of radius 2.6 m."
+tags = ["structures", "shell", "mitc4", "form-finding", "shape-optimisation", "3d"]
+source = "https://github.com/GaoyuanWu/JaxSSO/blob/main/Examples/Shell_Pressure_Form_Finding.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.shell-pressure-form-finding.params]
+structure = "pressure_shell"
+solver = "dense"
+predict_solver = "dense"
+divisions = 10
+filter_radius = 2.6
+max_height = 3.2
+optimiser = "adam"
+learning_rate = 0.2
+schedule = "cosine"
+final_scale = 0.05
+steps = 300
+log_every = 10
+eval_every = 10
+[examples.shell-pressure-form-finding.smoke]
+steps = 20
+log_every = 5
+eval_every = 5
+[examples.shell-pressure-form-finding.dataset]
+name = "Geometry of the example"
+source = "generated"
+licence = "MIT"
+[examples.shell-pressure-form-finding.expected."eval/reduction"]
+value = 0.994
+tolerance = 0.05
+direction = "higher"
+note = "measured with these settings, float64, 1x RTX A5000"
+[examples.shell-pressure-form-finding.hardware]
+gpus = 0
+min_gpus = 0
+memory_gb = 2
+distribution = "single"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.shell-pressure-form-finding.plots]]
+title = "Strain energy"
+keys = ["train/strain_energy", "eval/strain_energy"]
+log_y = true
+[[examples.shell-pressure-form-finding.plots]]
+title = "Deflection"
+keys = ["eval/max_deflection_mm"]
+[examples.shell-pressure-form-finding.view]
+kind = "mesh"
+dims = 3
+fields = ["displacement", "shape_change"]
+
+[examples.arch-sap2000]
+title = "Parabolic arch: SAP2000 benchmark and shape optimisation"
+summary = "The frame arch JaxSSO verifies against SAP2000; started from a sine arch, the optimiser has to find the parabola again"
+problem = "A two-hinged arch of 99 beam-column elements over a 10 m span with a point load of 500 on every interior node. As a parabola of 5 m rise, the funicular of this load, its strain energy is compared with SAP2000 (3503.7935). The optimisation starts from a half sine of the same rise, which bends, and minimises the strain energy over the 98 interior heights between 0 and 5 m."
+tags = ["structures", "frame", "arch", "benchmark", "shape-optimisation"]
+source = "https://github.com/GaoyuanWu/JaxSSO/blob/main/tests/fea_problem.py"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.arch-sap2000.params]
+structure = "parabolic_arch"
+start = "sine"
+solver = "dense"
+predict_solver = "dense"
+max_height = 5.0
+optimiser = "adam"
+learning_rate = 0.02
+schedule = "cosine"
+final_scale = 0.05
+steps = 400
+log_every = 10
+eval_every = 20
+[examples.arch-sap2000.smoke]
+steps = 30
+log_every = 5
+eval_every = 5
+[examples.arch-sap2000.dataset]
+name = "Geometry of the benchmark"
+source = "generated"
+licence = "MIT"
+[examples.arch-sap2000.expected."eval/initial_rel_err"]
+value = 1e-3
+tolerance = 0.0
+direction = "lower"
+note = "JaxSSO's own acceptance bound against the SAP2000 strain energy 3503.7935 (tests/test_forward.py::test_model_solve, rtol 1e-3)"
+[examples.arch-sap2000.expected."eval/optimised_vs_upstream"]
+value = 1.0062
+tolerance = 0.01
+direction = "lower"
+note = "measured: 400 Adam steps (cosine schedule) from the sine arch, float64, Apple M1 Max CPU: strain energy 37,305.71 -> 3,525.43, over the SAP2000 value of the parabola"
+[examples.arch-sap2000.hardware]
+gpus = 0
+min_gpus = 0
+memory_gb = 2
+distribution = "single"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.arch-sap2000.plots]]
+title = "Strain energy"
+keys = ["train/strain_energy", "eval/strain_energy"]
+log_y = true
+[[examples.arch-sap2000.plots]]
+title = "Agreement with SAP2000"
+keys = ["eval/initial_rel_err"]
+log_y = true
+[examples.arch-sap2000.view]
+kind = "mesh"
+dims = 3
+fields = ["displacement", "shape_change", "member_force"]
+
+[examples.bridge-seismic-dynamics]
+title = "Arch bridge under an earthquake"
+summary = "Twelve seconds of three-component ground shaking on a tied-arch bridge, by implicit Newmark integration against modal superposition"
+problem = "A 48 m tied-arch bridge (71 beam-columns, 22 trusses, 16 MITC-4 deck shells, 270 free degrees of freedom, 582 t) on four fixed piers under a synthetic earthquake of 0.28 g, 0.35 g and 0.16 g along x, y and z. Newmark-beta with dt = 0.02 s and 5 % Rayleigh damping on modes 1 and 5."
+tags = ["structures", "dynamics", "seismic", "newmark", "bridge", "3d"]
+source = "https://github.com/GaoyuanWu/JaxSSO/blob/main/Examples/Bridge_Seismic_Dynamics.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.bridge-seismic-dynamics.params]
+dt = 0.02
+substeps = 10
+steps = 60
+duration = 12.0
+damping = 0.05
+modes = 24
+solver = "dense"
+seed = 2026
+exaggeration = 35.0
+log_every = 5
+frame_every = 1
+[examples.bridge-seismic-dynamics.smoke]
+steps = 20
+substeps = 5
+[examples.bridge-seismic-dynamics.dataset]
+name = "Synthetic ground motion of the example"
+source = "generated"
+licence = "MIT"
+[examples.bridge-seismic-dynamics.expected."eval/rel_l2"]
+value = 0.000226
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float64, 1x RTX A5000"
+[examples.bridge-seismic-dynamics.hardware]
+gpus = 0
+min_gpus = 0
+memory_gb = 2
+distribution = "single"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.bridge-seismic-dynamics.plots]]
+title = "Drifts"
+keys = ["sim/crown_uy_mm", "sim/deck_uy_mm", "sim/pier_ux_mm", "sim/deck_uz_mm"]
+[[examples.bridge-seismic-dynamics.plots]]
+title = "Largest displacement"
+keys = ["sim/max_displacement_mm", "sim/peak_crown_uy_mm"]
+[examples.bridge-seismic-dynamics.view]
+kind = "mesh"
+dims = 3
+fields = ["displacement", "velocity"]

@@ -1,0 +1,316 @@
+schema = 1
+id = "xlb"
+name = "XLB"
+version = "0.3.2"
+licence = "Apache-2.0"
+homepage = "https://github.com/Autodesk/XLB"
+summary = "Differentiable lattice Boltzmann solver for incompressible flow on its JAX backend: benchmark flows in 2D and 3D, gradients through the solver, and one grid split across several GPUs"
+citation = "Ataei and Salehipour, XLB: A differentiable massively parallel lattice Boltzmann library in Python, Computer Physics Communications 300 (2024) 109187"
+
+[runtime]
+kind = "jax"
+adapter = "frontier_jax.xlb.adapter:XlbAdapter"
+isolation = "inline"
+
+[capabilities]
+stages = ["prepare", "train", "resume", "evaluate", "infer", "export", "visualise"]
+devices = ["cpu", "cuda"]
+distribution = ["single", "devices"]
+export = ["stablehlo"]
+fields = ["grid"]
+precision = ["float32", "float64"]
+
+[unsupported]
+"export:onnx" = "jax2onnx converts XLB's stepper to a graph that ONNX Runtime refuses to load (an Einsum over the integer lattice velocities and the float populations); export to StableHLO instead"
+"distribution:processes" = "XLB's JAX backend splits one grid across the GPUs of a single process (distribution: devices); it has no multi-process mode"
+"device:mps" = "JAX has no Metal backend; on a Mac the run uses the CPU"
+"fields:mesh" = "The JAX backend computes on uniform lattices; the immersed-boundary and mesh examples of XLB need its Warp backend and a CUDA GPU"
+"fields:points" = "Results are fields on the lattice; XLB's JAX backend has no particle or point output"
+
+[environment]
+# JAX and its CUDA 13 plugin are pinned together: a plugin of another version is ignored by
+# jaxlib and the run would use the CPU.
+python = [
+  "xlb[warp]>=0.3.2,<0.4",
+  "equinox>=0.13",
+  "optax>=0.2.4",
+  "jax==0.12.1",
+  "jax-cuda13-plugin[with-cuda]==0.12.1; sys_platform == 'linux'",
+  "jax2onnx>=0.21",
+  "onnx>=1.17",
+  "onnxruntime>=1.20",
+  "matplotlib>=3.9",
+  "imageio-ffmpeg>=0.5",
+]
+system = ["libgl1", "libxrender1"]
+[environment.env]
+XLA_PYTHON_CLIENT_PREALLOCATE = "false"
+
+[examples.lid-driven-cavity-2d]
+title = "Lid-driven cavity 2D"
+summary = "The classic recirculating flow in a square cavity, marched to steady state and checked against the Ghia, Ghia & Shin centreline velocities"
+problem = "Incompressible flow in a unit square whose top wall slides at speed U; Re = U L / nu = 100. D2Q9 lattice, BGK collision, 128 x 128 nodes, lid speed 0.1 in lattice units (Mach 0.17), half-way bounce-back walls and an equilibrium lid. Compared at the 15 interior stations of Ghia's two centreline tables."
+tags = ["solver", "lattice-boltzmann", "cfd", "benchmark", "2d"]
+source = "https://github.com/Autodesk/XLB/blob/main/examples/cfd/lid_driven_cavity_2d.py"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.lid-driven-cavity-2d.params]
+grid = 128
+reynolds = 100.0
+lid_velocity = 0.1
+collision = "BGK"
+steps = 30000
+log_every = 1000
+frame_every = 1000
+frame_fields = ["u_magnitude", "u", "v"]
+predict_steps = 1
+[examples.lid-driven-cavity-2d.smoke]
+grid = 48
+steps = 6000
+log_every = 500
+frame_every = 500
+[examples.lid-driven-cavity-2d.dataset]
+name = "Centreline velocities of Ghia, Ghia & Shin (1982), Tables I and II"
+source = "generated"
+licence = "Apache-2.0"
+citation = "Ghia, Ghia and Shin, High-Re solutions for incompressible flow using the Navier-Stokes equations and a multigrid method, J. Comput. Phys. 48 (1982) 387-411"
+[examples.lid-driven-cavity-2d.expected."eval/u_rms"]
+value = 0.0085
+tolerance = 0.25
+direction = "lower"
+note = "measured: 128 x 128, Re = 100, lid speed 0.1, 30 000 steps, float32, 1x RTX A5000 (the same to three digits on an Apple M1 Max CPU); RMS difference of u / U_lid to Ghia et al. at 15 stations (largest 0.016, next to the lid). The same setup in XLB's own example class gives the same number."
+[examples.lid-driven-cavity-2d.expected."eval/v_rms"]
+value = 0.0045
+tolerance = 0.25
+direction = "lower"
+note = "measured in the same run; largest difference 0.0085"
+[examples.lid-driven-cavity-2d.hardware]
+gpus = 0
+min_gpus = 0
+gpu_memory_gb = 1
+memory_gb = 4
+distribution = "devices"
+minutes = 1
+reference = "1x RTX A5000"
+[[examples.lid-driven-cavity-2d.plots]]
+title = "Approach to steady state"
+keys = ["sim/kinetic_energy", "sim/max_speed"]
+[[examples.lid-driven-cavity-2d.plots]]
+title = "Mach number and mass"
+keys = ["sim/max_mach", "sim/mean_density"]
+[[examples.lid-driven-cavity-2d.plots]]
+title = "Throughput (million lattice updates per second)"
+keys = ["perf/mcells_per_s"]
+[examples.lid-driven-cavity-2d.view]
+kind = "grid"
+dims = 2
+fields = ["u_magnitude", "u", "v"]
+
+[examples.density-target-2d]
+title = "Inverse design through the solver"
+summary = "Gradient descent through 50 lattice Boltzmann steps finds the initial state whose density evolves into a target pattern"
+problem = "Periodic 128 x 128 D2Q9 lattice, BGK collision, omega = 1.13. Unknown: the 9 x 128 x 128 initial populations. Loss: mean squared difference between the density after 50 steps (mapped to [0, 1] over 0.9 to 1.1 and clipped) and a 0/1 pattern of the letter N. Plain gradient descent with rate 1, gradients by JAX reverse-mode differentiation through XLB's stepper, populations clipped to stay positive."
+tags = ["differentiable", "inverse-problem", "lattice-boltzmann", "optimisation", "2d"]
+source = "https://github.com/Autodesk/XLB/blob/main/examples/cfd/differentiable_lbm.py"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.density-target-2d.params]
+grid = 128
+reynolds = 100.0
+sim_steps = 50
+target = "n_letter"
+coverage = 0.5
+density_variation = 0.1
+collision = "BGK"
+steps = 1000
+optimiser = "sgd"
+learning_rate = 1.0
+log_every = 20
+eval_every = 200
+[examples.density-target-2d.smoke]
+grid = 48
+sim_steps = 20
+steps = 20
+log_every = 5
+eval_every = 10
+[examples.density-target-2d.dataset]
+name = "Target pattern of the example"
+source = "generated"
+licence = "Apache-2.0"
+[examples.density-target-2d.expected."eval/rel_l2"]
+value = 0.174
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.density-target-2d.hardware]
+gpus = 0
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "single"
+minutes = 1
+reference = "1x RTX A5000"
+[examples.density-target-2d.unsupported]
+"distribution:devices" = "The loss of this example has no sampling to spread over GPUs: every device would compute the same gradient, so it runs on one"
+[[examples.density-target-2d.plots]]
+title = "Loss"
+keys = ["train/loss"]
+log_y = true
+[[examples.density-target-2d.plots]]
+title = "Distance to the target"
+keys = ["eval/rel_l2", "eval/mse"]
+[[examples.density-target-2d.plots]]
+title = "Gradient norm"
+keys = ["train/grad_norm"]
+log_y = true
+[examples.density-target-2d.view]
+kind = "grid"
+dims = 2
+fields = ["density"]
+
+[examples.flow-past-sphere-3d]
+title = "Flow past a sphere 3D"
+summary = "A sphere in a duct behind a parabolic inlet, with drag and lift from the momentum exchanged with its surface"
+problem = "256 x 64 x 64 D3Q19 lattice, BGK collision, omega = 1.6. Regularised velocity inlet with a parabolic profile peaking at 0.04, extrapolation outflow, bounce-back duct walls, a sphere of radius 5 nodes on the axis: Re = 9.6 on the diameter and the peak velocity. The drag coefficient is compared with the Schiller-Naumann correlation for a sphere in an unbounded stream; the duct is 6.4 diameters wide, so the drag is expected above it."
+tags = ["solver", "lattice-boltzmann", "cfd", "drag", "3d"]
+source = "https://github.com/Autodesk/XLB/blob/main/examples/cfd/flow_past_sphere_3d.py"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.flow-past-sphere-3d.params]
+grid = [256, 64, 64]
+omega = 1.6
+inlet_velocity = 0.04
+sphere_radius = 5
+collision = "BGK"
+steps = 10000
+log_every = 500
+frame_every = 500
+frame_fields = ["u_magnitude"]
+predict_steps = 1
+[examples.flow-past-sphere-3d.smoke]
+grid = [64, 24, 24]
+sphere_radius = 3
+steps = 200
+log_every = 50
+frame_every = 50
+[examples.flow-past-sphere-3d.dataset]
+name = "Schiller-Naumann drag correlation"
+source = "generated"
+licence = "Apache-2.0"
+citation = "Schiller and Naumann, Z. Ver. Dtsch. Ing. 77 (1935) 318-320"
+[examples.flow-past-sphere-3d.expected."eval/cd_rel_err"]
+value = 0.022
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.flow-past-sphere-3d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 4
+memory_gb = 8
+distribution = "devices"
+minutes = 3
+reference = "1x RTX A5000"
+[[examples.flow-past-sphere-3d.plots]]
+title = "Drag and lift coefficients"
+keys = ["sim/cd", "sim/cl"]
+[[examples.flow-past-sphere-3d.plots]]
+title = "Kinetic energy and peak speed"
+keys = ["sim/kinetic_energy", "sim/max_speed"]
+[[examples.flow-past-sphere-3d.plots]]
+title = "Throughput (million lattice updates per second)"
+keys = ["perf/mcells_per_s"]
+[examples.flow-past-sphere-3d.view]
+kind = "grid"
+dims = 3
+fields = ["u_magnitude", "u", "v", "w", "rho"]
+
+[examples.turbulent-channel-3d]
+title = "Turbulent channel flow 3D"
+summary = "Wall turbulence at friction Reynolds number 180, resolved without a model: mean velocity, fluctuations and shear stress against the Moser-Kim-Mansour DNS, and the vortices as a film. Set resources.precision to float64"
+problem = "300 x 150 x 100 D3Q27 lattice, entropic KBC collision, regularised no-slip walls, constant body force, periodic along the flow and across it. Half-width 50 and friction velocity 0.005 in lattice units, so one turnover time is 10 000 steps. The flow starts from the mean profile of a turbulent channel with random divergence-free disturbances, becomes turbulent within a few turnover times, and is averaged over the last 8 of 14. Limits of the comparison: the box (6 x 3 half-widths) is smaller than that of the DNS, the centreline Mach number is about 0.16 where the DNS is incompressible, and the start is a turbulent mean profile, not the noise the upstream example starts from. The body force is near float32 rounding: use resources.precision float64."
+tags = ["solver", "lattice-boltzmann", "cfd", "turbulence", "3d"]
+source = "https://github.com/Autodesk/XLB/blob/main/examples/cfd/turbulent_channel_3d.py"
+stages = ["prepare", "train", "evaluate", "visualise"]
+[examples.turbulent-channel-3d.params]
+half_width = 50
+reynolds_tau = 180.0
+friction_velocity = 0.005
+collision = "KBC"
+start = "developed"
+disturbance = 3.0
+steps = 140000
+statistics_from = 6.0
+statistics_every = 20
+log_every = 1000
+frame_every = 100
+frame_from = 110000
+# a checkpoint of this lattice is a gigabyte
+checkpoint_every = 0
+checkpoint_final = false
+viewer_mb = 24
+predict_steps = 1
+[examples.turbulent-channel-3d.smoke]
+half_width = 6
+steps = 60
+log_every = 20
+frame_every = 20
+frame_from = 0
+statistics_from = 0.0
+checkpoint_every = 0
+[examples.turbulent-channel-3d.dataset]
+name = "Mean velocity profile of turbulent channel flow at Re_tau = 180 (Moser, Kim and Mansour), as bundled with the XLB example"
+source = "https://raw.githubusercontent.com/Autodesk/XLB/f81f882dfc3395552308b56508ba8f28e8cd4ab3/examples/cfd/data/turbulent_channel_dns_data.json"
+licence = "Apache-2.0"
+size_mb = 0.004
+sha256 = "12fb2a17fcfbd2256dc0d61d5db52f4b86560a415f271aec8f2db94f50787867"
+citation = "Moser, Kim and Mansour, Direct numerical simulation of turbulent channel flow up to Re_tau = 590, Phys. Fluids 11 (1999) 943-945"
+[examples.turbulent-channel-3d.expected."eval/u_plus_rel_l2"]
+value = 0.00547
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float64, 1x A100 80GB PCIe"
+[examples.turbulent-channel-3d.expected."eval/streamwise_rms_rel_l2"]
+value = 0.0196
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float64, 1x A100 80GB PCIe"
+[examples.turbulent-channel-3d.expected."eval/wall_normal_rms_rel_l2"]
+value = 0.0209
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float64, 1x A100 80GB PCIe"
+[examples.turbulent-channel-3d.expected."eval/spanwise_rms_rel_l2"]
+value = 0.018
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float64, 1x A100 80GB PCIe"
+[examples.turbulent-channel-3d.expected."eval/shear_stress_rel_l2"]
+value = 0.0163
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float64, 1x A100 80GB PCIe"
+[examples.turbulent-channel-3d.hardware]
+gpus = 1
+min_gpus = 1
+gpu_memory_gb = 24
+memory_gb = 32
+distribution = "devices"
+minutes = 97
+reference = "1x A100 80GB PCIe"
+[[examples.turbulent-channel-3d.plots]]
+title = "Running mean profile against the DNS (wall units)"
+keys = ["sim/mean_profile_rms"]
+[[examples.turbulent-channel-3d.plots]]
+title = "Bulk and centreline velocity in wall units"
+keys = ["sim/bulk_velocity", "sim/centre_velocity"]
+[[examples.turbulent-channel-3d.plots]]
+title = "Kinetic energy and peak speed"
+keys = ["sim/kinetic_energy", "sim/max_speed"]
+[[examples.turbulent-channel-3d.plots]]
+title = "Throughput (million lattice updates per second)"
+keys = ["perf/mcells_per_s"]
+[examples.turbulent-channel-3d.view]
+kind = "grid"
+dims = 3
+fields = ["u_plus"]
+
+[examples.turbulent-channel-3d.unsupported]
+export = "The exported step of this lattice would carry 120 MB of boundary masks; export the cavity or the sphere example instead"

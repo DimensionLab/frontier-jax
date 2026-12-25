@@ -1,0 +1,621 @@
+schema = 1
+id = "jinns"
+name = "jinns"
+version = "1.10.2"
+licence = "Apache-2.0"
+homepage = "https://mia_jinns.gitlab.io/jinns/"
+summary = "Physics-informed neural networks in JAX and Equinox: forward ODE and PDE problems, and inverse problems that recover equation parameters from data"
+citation = "Gangloff and Jouvin, jinns: a JAX Library for Physics-Informed Neural Networks, arXiv:2412.14132 (2024)"
+
+[runtime]
+kind = "jax"
+adapter = "frontier_jax.jinns.adapter:JinnsAdapter"
+isolation = "inline"
+
+[capabilities]
+stages = ["prepare", "train", "resume", "evaluate", "infer", "export", "visualise"]
+devices = ["cpu", "cuda"]
+distribution = ["single", "devices"]
+export = ["onnx", "stablehlo"]
+fields = ["grid"]
+precision = ["float32", "float64"]
+
+[unsupported]
+"distribution:processes" = "jinns trains in one process; several GPUs are used through JAX sharding (distribution: devices), every device drawing its own batch of collocation points"
+"device:mps" = "JAX has no Metal backend; on a Mac the run uses the CPU"
+"fields:mesh" = "jinns samples box-shaped domains, and the results are written on regular grids"
+"fields:points" = "results are written on regular grids, not at the collocation points"
+
+[environment]
+# JAX and its CUDA 13 plugin are pinned together: a plugin of another version is ignored by
+# jaxlib and the run would use the CPU.
+python = [
+  "jinns>=1.10,<1.11",
+  "scipy>=1.11",
+  "equinox>=0.13",
+  "optax>=0.2.4",
+  "jax==0.12.1",
+  "jax-cuda13-plugin[with-cuda]==0.12.1; sys_platform == 'linux'",
+  "jax2onnx>=0.21",
+  "onnx>=1.17",
+  "onnxruntime>=1.20",
+  "matplotlib>=3.9",
+  "imageio-ffmpeg>=0.5",
+]
+[environment.env]
+XLA_PYTHON_CLIENT_PREALLOCATE = "false"
+
+[examples.burgers-1d]
+title = "Burgers 1D"
+summary = "A PINN for the viscous Burgers equation with a steepening front, against the closed-form solution"
+problem = "u_t + u u_x = (0.01/pi) u_xx on [-1, 1] x [0, 1], u(x, 0) = -sin(pi x), u = 0 at both ends"
+tags = ["pinn", "pde", "burgers", "1d"]
+source = "https://gitlab.com/mia_jinns/jinns/-/blob/main/Notebooks/PDE/1D_non_stationary_Burgers.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.burgers-1d.params]
+settings_note = "Network size, loss weights, learning rate and step count were chosen by comparing runs on this reference."
+equation = "burgers"
+t_max = 1.0
+viscosity = 0.003183098861837907
+width = 64
+depth = 5
+activation = "tanh"
+points = 20000
+boundary_points = 2048
+initial_points = 2048
+batch = 8192
+boundary_batch = 256
+initial_batch = 256
+weights = { dyn_loss = 1.0, initial_condition = 20.0, boundary_loss = 5.0 }
+grid = [256, 101]
+steps = 40000
+optimiser = "adam"
+learning_rate = 1e-3
+schedule = "cosine"
+final_scale = 0.01
+log_every = 200
+eval_every = 2000
+[examples.burgers-1d.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+width = 16
+depth = 2
+points = 1024
+boundary_points = 256
+initial_points = 256
+batch = 256
+boundary_batch = 64
+initial_batch = 64
+grid = [64, 21]
+[examples.burgers-1d.dataset]
+name = "Collocation points and Cole-Hopf reference of the example"
+source = "generated"
+licence = "Apache-2.0"
+[examples.burgers-1d.expected."eval/rel_l2"]
+value = 0.00516
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX 4000 Ada Generation"
+[examples.burgers-1d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 3
+reference = "1x RTX 4000 Ada Generation"
+[[examples.burgers-1d.plots]]
+title = "Loss and its terms"
+keys = ["train/loss", "train/dyn_loss", "train/initial_condition", "train/boundary_loss"]
+log_y = true
+[[examples.burgers-1d.plots]]
+title = "Error against the Cole-Hopf solution"
+keys = ["eval/rel_l2", "eval/rel_l2_final_time"]
+log_y = true
+[examples.burgers-1d.view]
+kind = "grid"
+dims = 2
+fields = ["u"]
+
+[examples.burgers-1d-inverse]
+title = "Burgers 1D: recover the viscosity"
+summary = "Solution and viscosity of the Burgers equation estimated together from noisy measurements"
+problem = "u_t + u u_x = nu u_xx on [-1, 1] x [0, 1] with nu unknown (true value 0.01/pi, start 0.05); 1024 measurements of u with noise 0.01"
+tags = ["pinn", "pde", "inverse", "burgers", "1d"]
+source = "https://gitlab.com/mia_jinns/jinns/-/blob/main/Notebooks/Tutorials/1D_non_stationary_Burgers_JointEstimation_Vanilla.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.burgers-1d-inverse.params]
+settings_note = "Network size, loss weights, learning rate and step count were chosen by comparing runs on this reference."
+equation = "burgers"
+t_max = 1.0
+viscosity = 0.003183098861837907
+estimate_viscosity = true
+initial_viscosity = 0.05
+observations = 1024
+observation_noise = 0.01
+observation_batch = 1024
+width = 64
+depth = 5
+activation = "tanh"
+points = 20000
+boundary_points = 2048
+initial_points = 2048
+batch = 8192
+boundary_batch = 256
+initial_batch = 256
+weights = { dyn_loss = 1.0, initial_condition = 20.0, boundary_loss = 5.0, observations = 20.0 }
+grid = [256, 101]
+steps = 40000
+optimiser = "adam"
+learning_rate = 1e-3
+schedule = "cosine"
+final_scale = 0.01
+log_every = 200
+eval_every = 2000
+[examples.burgers-1d-inverse.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+width = 16
+depth = 2
+points = 1024
+boundary_points = 256
+initial_points = 256
+batch = 256
+boundary_batch = 64
+initial_batch = 64
+observations = 256
+observation_batch = 256
+grid = [64, 21]
+[examples.burgers-1d-inverse.dataset]
+name = "Collocation points and noisy samples of the Cole-Hopf solution"
+source = "generated"
+licence = "Apache-2.0"
+[examples.burgers-1d-inverse.expected."eval/viscosity_rel_err"]
+value = 0.00494
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX 4000 Ada Generation"
+[examples.burgers-1d-inverse.expected."eval/rel_l2"]
+value = 0.00188
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX 4000 Ada Generation"
+[examples.burgers-1d-inverse.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 2
+reference = "1x RTX 4000 Ada Generation"
+[[examples.burgers-1d-inverse.plots]]
+title = "Loss and its terms"
+keys = ["train/loss", "train/dyn_loss", "train/initial_condition", "train/boundary_loss", "train/observations"]
+log_y = true
+[[examples.burgers-1d-inverse.plots]]
+title = "Viscosity being recovered"
+keys = ["train/viscosity"]
+log_y = true
+[[examples.burgers-1d-inverse.plots]]
+title = "Errors of the viscosity and of the solution"
+keys = ["eval/viscosity_rel_err", "eval/rel_l2"]
+log_y = true
+[examples.burgers-1d-inverse.view]
+kind = "grid"
+dims = 2
+fields = ["u"]
+
+[examples.fisher-kpp-1d]
+title = "Fisher-KPP 1D on a bounded domain"
+summary = "A PINN for a population that diffuses, grows and saturates between two absorbing ends"
+problem = "u_t = u_xx + u (3 - 3 u) on [-1, 1] x [0, 5], u(x, 0) a Gaussian of standard deviation 0.2, u = 0 at both ends (the population persists)"
+tags = ["pinn", "pde", "reaction-diffusion", "1d"]
+source = "https://gitlab.com/mia_jinns/jinns/-/blob/main/Notebooks/PDE/1D_non_stationary_Fisher_KPP_Bounded_Domain.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.fisher-kpp-1d.params]
+settings_note = "Network size, loss weights, learning rate and step count were chosen by comparing runs on this reference."
+equation = "fisher_kpp"
+t_max = 5.0
+diffusion = 1.0
+growth = 3.0
+competition = 3.0
+initial_width = 0.2
+boundary = "dirichlet"
+width = 64
+depth = 4
+activation = "tanh"
+points = 40000
+boundary_points = 8192
+initial_points = 8192
+batch = 8192
+boundary_batch = 1024
+initial_batch = 1024
+weights = { dyn_loss = 1.0, initial_condition = 100.0, boundary_loss = 100.0 }
+grid = [201, 101]
+steps = 40000
+optimiser = "adam"
+learning_rate = 1e-3
+schedule = "cosine"
+final_scale = 0.01
+log_every = 200
+eval_every = 2000
+[examples.fisher-kpp-1d.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+width = 16
+depth = 2
+points = 1024
+boundary_points = 256
+initial_points = 256
+batch = 256
+boundary_batch = 64
+initial_batch = 64
+grid = [51, 21]
+[examples.fisher-kpp-1d.dataset]
+name = "Collocation points and finite-difference reference of the example"
+source = "generated"
+licence = "Apache-2.0"
+[examples.fisher-kpp-1d.expected."eval/rel_l2"]
+value = 0.00373
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX 4000 Ada Generation"
+[examples.fisher-kpp-1d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 2
+reference = "1x RTX 4000 Ada Generation"
+[[examples.fisher-kpp-1d.plots]]
+title = "Loss and its terms"
+keys = ["train/loss", "train/dyn_loss", "train/initial_condition", "train/boundary_loss"]
+log_y = true
+[[examples.fisher-kpp-1d.plots]]
+title = "Error against the finite-difference solution"
+keys = ["eval/rel_l2", "eval/rel_l2_final_time"]
+log_y = true
+[examples.fisher-kpp-1d.view]
+kind = "grid"
+dims = 2
+fields = ["u"]
+
+[examples.navier-stokes-pipe-2d]
+title = "Navier-Stokes channel flow 2D"
+summary = "Velocity and pressure of steady laminar flow between two plates, against the Poiseuille solution"
+problem = "Steady incompressible Navier-Stokes on [0, 1] x [-0.05, 0.05], rho = 1, nu = 0.00061, pressure 0.1 at the inlet and 0 at the outlet, no slip on the walls; walls and pressures are built into the network output, and 2500 measurements of the axial velocity are added as in the jinns example"
+tags = ["pinn", "pde", "navier-stokes", "cfd", "2d"]
+source = "https://gitlab.com/mia_jinns/jinns/-/blob/main/Notebooks/PDE/2D_Navier_Stokes_PipeFlow.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.navier-stokes-pipe-2d.params]
+settings_note = "Network size, loss weights, learning rate and step count were chosen by comparing runs on this reference."
+length = 1.0
+radius = 0.05
+p_in = 0.1
+p_out = 0.0
+rho = 1.0
+nu = 0.00061
+constraints = "hard"
+observations = 2500
+observation_batch = 512
+width = 25
+depth = 3
+activation = "tanh"
+points = 10000
+batch = 512
+weights = { dyn_loss = 1.0, observations = 1.0 }
+grid = [128, 64]
+steps = 40000
+optimiser = "adam"
+learning_rate = 3e-3
+schedule = "cosine"
+final_scale = 0.01
+log_every = 500
+eval_every = 5000
+[examples.navier-stokes-pipe-2d.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+points = 1024
+width = 16
+depth = 2
+observations = 256
+grid = [32, 16]
+[examples.navier-stokes-pipe-2d.dataset]
+name = "Collocation points and Poiseuille profile of the example"
+source = "generated"
+licence = "Apache-2.0"
+[examples.navier-stokes-pipe-2d.expected."eval/rel_l2"]
+value = 1.44e-06
+tolerance = 9.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.navier-stokes-pipe-2d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 3
+reference = "1x RTX A5000"
+[[examples.navier-stokes-pipe-2d.plots]]
+title = "Loss and its terms"
+keys = ["train/loss", "train/dyn_loss", "train/observations"]
+log_y = true
+[[examples.navier-stokes-pipe-2d.plots]]
+title = "Error against the Poiseuille solution"
+keys = ["eval/rel_l2", "eval/p_rel_l2"]
+log_y = true
+[examples.navier-stokes-pipe-2d.view]
+kind = "grid"
+dims = 2
+fields = ["u", "p", "v"]
+
+[examples.navier-stokes-pipe-2d-soft]
+title = "Navier-Stokes channel flow 2D, boundary conditions as a loss"
+summary = "The same channel flow from the equations and the boundary conditions alone: no measurements, walls and pressures enforced by a boundary loss"
+problem = "Steady incompressible Navier-Stokes on [0, 1] x [-0.05, 0.05], rho = 1, nu = 0.00061, pressure 0.1 at the inlet and 0 at the outlet, no slip on the walls, all four as a boundary loss"
+tags = ["pinn", "pde", "navier-stokes", "cfd", "2d"]
+source = "https://gitlab.com/mia_jinns/jinns/-/blob/main/Notebooks/PDE/2D_Navier_Stokes_PipeFlow_SoftConstraints.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.navier-stokes-pipe-2d-soft.params]
+settings_note = "Network size, loss weights, learning rate and step count were chosen by comparing runs on this reference."
+length = 1.0
+radius = 0.05
+p_in = 0.1
+p_out = 0.0
+rho = 1.0
+nu = 0.00061
+constraints = "soft"
+observations = 0
+width = 64
+depth = 3
+activation = "tanh"
+points = 10000
+batch = 1024
+boundary_points = 1000
+boundary_batch = 250
+weights = { dyn_loss = 1.0, boundary_loss = 1.0 }
+grid = [128, 64]
+steps = 40000
+optimiser = "adam"
+learning_rate = 3e-3
+schedule = "cosine"
+final_scale = 0.01
+log_every = 100
+eval_every = 4000
+[examples.navier-stokes-pipe-2d-soft.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+points = 1024
+grid = [32, 16]
+[examples.navier-stokes-pipe-2d-soft.dataset]
+name = "Collocation points and Poiseuille profile of the example"
+source = "generated"
+licence = "Apache-2.0"
+[examples.navier-stokes-pipe-2d-soft.expected."eval/rel_l2"]
+value = 0.017
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.navier-stokes-pipe-2d-soft.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 4
+reference = "1x RTX A5000"
+[[examples.navier-stokes-pipe-2d-soft.plots]]
+title = "Loss and its terms"
+keys = ["train/loss", "train/dyn_loss", "train/boundary_loss"]
+log_y = true
+[[examples.navier-stokes-pipe-2d-soft.plots]]
+title = "Error against the Poiseuille solution"
+keys = ["eval/rel_l2", "eval/p_rel_l2"]
+log_y = true
+[examples.navier-stokes-pipe-2d-soft.view]
+kind = "grid"
+dims = 2
+fields = ["u", "p", "v"]
+
+[examples.lotka-volterra]
+title = "Generalised Lotka-Volterra"
+summary = "A PINN for three interacting populations over 20 time units, against an ODE solver"
+problem = "N_i' = N_i (r_i - sum_j a_ij N_j - c_i sum_j N_j) for three populations from (10, 7, 4), growth rates (0.1, 0.5, 0.8), capacities (0.04, 0.02, 0.02), mutual interactions -0.001, on [0, 20]"
+tags = ["pinn", "ode", "population-dynamics"]
+source = "https://gitlab.com/mia_jinns/jinns/-/blob/main/Notebooks/ODE/1D_Generalized_Lotka_Volterra.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.lotka-volterra.params]
+settings_note = "The settings follow the upstream notebook and were not tuned on the reference."
+initial = [10.0, 7.0, 4.0]
+growth_rates = [0.1, 0.5, 0.8]
+carrying_capacities = [0.04, 0.02, 0.02]
+interactions = [[0.0, -0.001, -0.001], [-0.001, 0.0, -0.001], [-0.001, -0.001, 0.0]]
+t_max = 20.0
+width = 25
+depth = 2
+activation = "tanh"
+points = 1000
+batch = 0
+weights = { dyn_loss = 1.0, initial_condition = 20.0 }
+grid = 401
+steps = 25000
+optimiser = "adam"
+learning_rate = 1e-3
+schedule = "exponential"
+decay_steps = 100
+decay_rate = 0.99
+log_every = 250
+eval_every = 2500
+[examples.lotka-volterra.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+points = 200
+grid = 101
+[examples.lotka-volterra.dataset]
+name = "Collocation times and SciPy reference of the example"
+source = "generated"
+licence = "Apache-2.0"
+[examples.lotka-volterra.expected."eval/rel_l2"]
+value = 0.00101
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX 4000 Ada Generation"
+[examples.lotka-volterra.hardware]
+gpus = 0
+min_gpus = 0
+memory_gb = 4
+distribution = "single"
+minutes = 1
+reference = "1x RTX 4000 Ada Generation"
+[[examples.lotka-volterra.plots]]
+title = "Loss and its terms"
+keys = ["train/loss", "train/dyn_loss", "train/initial_condition"]
+log_y = true
+[[examples.lotka-volterra.plots]]
+title = "Error against the ODE solver"
+keys = ["eval/rel_l2", "eval/rel_l2_n1", "eval/rel_l2_n2", "eval/rel_l2_n3"]
+log_y = true
+[examples.lotka-volterra.view]
+kind = "grid"
+dims = 1
+fields = ["N1", "N2", "N3"]
+
+[examples.poisson-inverse-2d]
+title = "Poisson 2D: recover the diffusion coefficient"
+summary = "Solution and space-dependent diffusion coefficient of a Poisson problem estimated together from measurements of the solution"
+problem = "-div(a grad u) = f on the unit square with a(x, y) unknown inside and known on the boundary; 2500 measurements of u = sin(pi x) sin(pi y); the true a is 1 / (1 + x^2 + y^2 + (x - 1)^2 + (y - 1)^2)"
+tags = ["pinn", "pde", "inverse", "poisson", "2d"]
+source = "https://gitlab.com/mia_jinns/jinns/-/blob/main/Notebooks/PDE/2D_Poisson_inverse_problem.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.poisson-inverse-2d.params]
+settings_note = "The settings follow the upstream notebook and were not tuned on the reference."
+observations = 2500
+observation_noise = 0.0
+observation_batch = 32
+width = 50
+depth = 5
+activation = "tanh"
+points = 2500
+batch = 32
+boundary_points = 500
+boundary_batch = 32
+weights = { dyn_loss = 10.0, boundary_loss = 10.0, observations = 1.0 }
+grid = [96, 96]
+steps = 100000
+optimiser = "adamw"
+learning_rate = 5e-4
+log_every = 500
+eval_every = 5000
+[examples.poisson-inverse-2d.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+width = 16
+depth = 2
+points = 512
+observations = 256
+boundary_points = 128
+grid = [24, 24]
+[examples.poisson-inverse-2d.dataset]
+name = "Collocation points and samples of the manufactured solution"
+source = "generated"
+licence = "Apache-2.0"
+citation = "Hao et al., PINNacle: A Comprehensive Benchmark of Physics-Informed Neural Networks for Solving PDEs, arXiv:2306.08827"
+[examples.poisson-inverse-2d.expected."eval/a_rel_l2"]
+value = 0.0311
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX A5000"
+[examples.poisson-inverse-2d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 2
+reference = "1x RTX A5000"
+[[examples.poisson-inverse-2d.plots]]
+title = "Loss and its terms"
+keys = ["train/loss", "train/dyn_loss", "train/boundary_loss", "train/observations"]
+log_y = true
+[[examples.poisson-inverse-2d.plots]]
+title = "Errors of the coefficient and of the solution"
+keys = ["eval/a_rel_l2", "eval/rel_l2"]
+log_y = true
+[examples.poisson-inverse-2d.view]
+kind = "grid"
+dims = 2
+fields = ["a", "u"]
+
+[examples.heat-2d]
+title = "Heat equation 2D"
+summary = "A PINN for a decaying temperature mode on a square, against the closed-form solution"
+problem = "u_t = 0.2 laplace(u) on [-1, 1]^2 x [0, 1], u(x, y, 0) = sin(pi x) sin(pi y), u = 0 on the boundary"
+tags = ["pinn", "pde", "heat", "2d"]
+source = "https://gitlab.com/mia_jinns/jinns/-/blob/main/Notebooks/PDE/heat_equation_ngd.ipynb"
+stages = ["prepare", "train", "evaluate", "export", "visualise"]
+[examples.heat-2d.params]
+settings_note = "The settings follow the upstream notebook and were not tuned on the reference."
+diffusivity = 0.2
+t_max = 1.0
+width = 16
+depth = 2
+activation = "tanh"
+points = 2048
+boundary_points = 2048
+initial_points = 2048
+batch = 0
+boundary_batch = 0
+initial_batch = 0
+weights = { dyn_loss = 1.0, initial_condition = 1.0, boundary_loss = 1.0 }
+grid = [48, 48, 21]
+steps = 10000
+optimiser = "adam"
+learning_rate = 1e-3
+log_every = 100
+eval_every = 1000
+[examples.heat-2d.smoke]
+steps = 60
+log_every = 20
+eval_every = 60
+points = 512
+boundary_points = 256
+initial_points = 256
+grid = [24, 24, 11]
+[examples.heat-2d.dataset]
+name = "Collocation points and closed-form solution of the example"
+source = "generated"
+licence = "Apache-2.0"
+[examples.heat-2d.expected."eval/rel_l2"]
+value = 0.0362
+tolerance = 1.0
+direction = "lower"
+note = "measured with these settings, float32, 1x RTX 4000 Ada Generation"
+[examples.heat-2d.hardware]
+gpus = 1
+min_gpus = 0
+gpu_memory_gb = 2
+memory_gb = 4
+distribution = "devices"
+minutes = 1
+reference = "1x RTX 4000 Ada Generation"
+[[examples.heat-2d.plots]]
+title = "Loss and its terms"
+keys = ["train/loss", "train/dyn_loss", "train/initial_condition", "train/boundary_loss"]
+log_y = true
+[[examples.heat-2d.plots]]
+title = "Error against the closed-form solution"
+keys = ["eval/rel_l2"]
+log_y = true
+[examples.heat-2d.view]
+kind = "grid"
+dims = 2
+fields = ["u"]
